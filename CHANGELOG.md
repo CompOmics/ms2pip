@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Allow pyteomics 5 (`pyteomics>=3.5,<6,!=5.0.0`), so ms2pip can share an environment with tools that require it. It takes effect once psm_utils allows pyteomics 5 too ([CompOmics/psm_utils#151](https://github.com/CompOmics/psm_utils/issues/151)).
+
 ## [4.2.0] - 2026-07-13
 
 ### Added
