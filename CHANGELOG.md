@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `ProteomeSearchSpace`: fixed terminal modifications (e.g. TMT) combined with side-chain modifications no longer raise an error
+- `ProteomeSearchSpace`: peptidoforms are no longer listed multiple times if a site has more than one variable modification
+- `ProteomeSearchSpace`: protein-terminal modifications are no longer missed for peptides that are internal in another protein
+
 ## [4.2.0] - 2026-07-13
 
 ### Added

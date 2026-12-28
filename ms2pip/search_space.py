@@ -368,7 +368,11 @@ class ProteomeSearchSpace(BaseModel):
             transient=True,
         ):
             if peptide.sequence in peptide_dict:
-                peptide_dict[peptide.sequence].proteins.extend(peptide.proteins)
+                known_peptide = peptide_dict[peptide.sequence]
+                known_peptide.proteins.extend(peptide.proteins)
+                # Peptide can be terminal in one protein and internal in another
+                known_peptide.is_n_term = known_peptide.is_n_term or peptide.is_n_term
+                known_peptide.is_c_term = known_peptide.is_c_term or peptide.is_c_term
             else:
                 peptide_dict[peptide.sequence] = peptide
 
@@ -457,6 +461,7 @@ class _PeptidoformSearchSpace(BaseModel):
             return f"{sequence}/{charge}"
 
         modded_sequence = list(sequence)
+        n_term, c_term = "", ""
         for position, mod in modifications.items():
             if isinstance(position, int):
                 aa = modded_sequence[position]
@@ -467,13 +472,13 @@ class _PeptidoformSearchSpace(BaseModel):
                     )
                 modded_sequence[position] = f"{aa}[{mod.label}]"
             elif position == "N":
-                modded_sequence.insert(0, f"[{mod.label}]-")
+                n_term = f"[{mod.label}]-"
             elif position == "C":
-                modded_sequence.append(f"-[{mod.label}]")
+                c_term = f"-[{mod.label}]"
             else:
                 raise ValueError(f"Invalid position {position} for modification {mod.label}.")
 
-        return f"{''.join(modded_sequence)}/{charge}"
+        return f"{n_term}{''.join(modded_sequence)}{c_term}/{charge}"
 
 
 def _digest_single_protein(
@@ -666,6 +671,9 @@ def _get_peptidoform_modification_versions(
     modification_versions = []
     for i in range(max_variable_modifications + 1):
         for comb in combinations(variable_sites, i):
+            # Each site can only carry a single modification
+            if len({site for site, _ in comb}) < i:
+                continue
             combination_dict = fixed_modifications.copy()
             for site, mod in comb:
                 combination_dict[site] = mod
