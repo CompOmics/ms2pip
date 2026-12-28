@@ -141,6 +141,46 @@ def test_get_peptidoform_modification_versions():
         assert test_out == case["expected"]
 
 
+def test_get_peptidoform_modification_versions_one_modification_per_site():
+    methyl = search_space.ModificationConfig(label="Methyl", amino_acid="K")
+    acetyl = search_space.ModificationConfig(label="Acetyl", amino_acid="K")
+    peptide = search_space._PeptidoformSearchSpace(sequence="AKCK", proteins=[])
+    modifications = [methyl, acetyl, CARBAMIDOMETHYL]
+
+    test_out = search_space._get_peptidoform_modification_versions(
+        peptide,
+        modifications,
+        search_space._restructure_modifications_by_target(modifications),
+        max_variable_modifications=2,
+    )
+
+    # Unmodified, methylated, or acetylated for each of both lysines
+    assert len(test_out) == 9
+    assert all(test_out.count(version) == 1 for version in test_out)
+
+
+def test_peptidoform_strings_with_fixed_terminal_modifications():
+    tmt_n_term = search_space.ModificationConfig(label="TMT6plex", peptide_n_term=True, fixed=True)
+    tmt_lysine = search_space.ModificationConfig(label="TMT6plex", amino_acid="K", fixed=True)
+    methyl_c_term = search_space.ModificationConfig(
+        label="Methyl", peptide_c_term=True, fixed=True
+    )
+    modifications = [tmt_n_term, methyl_c_term, tmt_lysine, CARBAMIDOMETHYL, OXIDATION]
+    peptide = search_space._PeptidoformSearchSpace(
+        sequence="MACDK", proteins=[], charge_options=[2]
+    )
+    peptide.modification_options = search_space._get_peptidoform_modification_versions(
+        peptide,
+        modifications,
+        search_space._restructure_modifications_by_target(modifications),
+    )
+
+    assert list(peptide) == [
+        "[TMT6plex]-MAC[Carbamidomethyl]DK[TMT6plex]-[Methyl]/2",
+        "[TMT6plex]-M[Oxidation]AC[Carbamidomethyl]DK[TMT6plex]-[Methyl]/2",
+    ]
+
+
 def test_get_modifications_by_target():
     modifications_by_target = search_space._restructure_modifications_by_target(
         MODIFICATION_CONFIG
@@ -232,3 +272,25 @@ class TestProteomeSearchSpace:
         sp = search_space.ProteomeSearchSpace(**test_input)
         sp._digest_fasta()
         assert test_output == sp._peptidoform_spaces
+
+    def test_shared_peptide_keeps_terminal_modifications(self, tmp_path):
+        """A peptide that is terminal in any of its proteins gets the protein-terminal mods."""
+        proteins = [">P1\nGGGGGR" + "MSTAYLVGHK" + "GGGGGR\n", ">P2\nMSTAYLVGHK\n"]
+        amidated = search_space.ModificationConfig(label="Amidated", protein_c_term=True)
+
+        for i, fasta_entries in enumerate([proteins, proteins[::-1]]):
+            fasta_file = tmp_path / f"{i}.fasta"
+            fasta_file.write_text("".join(fasta_entries))
+            sp = search_space.ProteomeSearchSpace(
+                fasta_file=fasta_file, modifications=[ACETYL, amidated], charges=[2]
+            )
+            sp.build(processes=1)
+            peptidoforms = [
+                str(psm.peptidoform) for psm in sp if psm.peptidoform.sequence == "MSTAYLVGHK"
+            ]
+            assert peptidoforms == [
+                "MSTAYLVGHK/2",
+                "[Acetyl]-MSTAYLVGHK/2",
+                "MSTAYLVGHK-[Amidated]/2",
+                "[Acetyl]-MSTAYLVGHK-[Amidated]/2",
+            ]
